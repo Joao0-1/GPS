@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FotoGPS</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; padding: 16px; max-width: 520px; margin-inline: auto; }
+  video, img { width: 100%; border-radius: 8px; background: #000; }
+  button { width: 100%; padding: 14px; font-size: 1rem; margin-top: 12px; border: 0; border-radius: 8px; background: #1a73e8; color: #fff; }
+  button:disabled { background: #999; }
+  #coord, #status { margin-top: 10px; font-size: .95rem; }
+  #coord { font-weight: 600; }
+</style>
+</head>
+<body>
+  <h2>FotoGPS</h2>
+  <video id="video" autoplay playsinline muted></video>
+  <div id="coord">Aguardando GPS...</div>
+  <button id="btn" disabled>Tirar foto + registrar coordenada</button>
+  <div id="status"></div>
+  <img id="preview" hidden alt="Última foto">
+
+<script>
+const video = document.getElementById('video');
+const btn = document.getElementById('btn');
+const coordEl = document.getElementById('coord');
+const statusEl = document.getElementById('status');
+const preview = document.getElementById('preview');
+
+let posicao = null;      // última coordenada conhecida
+let cameraPronta = false;
+
+function atualizarBotao() { btn.disabled = !(posicao && cameraPronta); }
+
+// Câmera (traseira, quando existir)
+navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false })
+  .then(stream => { video.srcObject = stream; cameraPronta = true; atualizarBotao(); })
+  .catch(e => statusEl.textContent = 'Erro na câmera: ' + e.message);
+
+// GPS contínuo: assim a coordenada está pronta no instante do clique
+navigator.geolocation.watchPosition(
+  p => {
+    posicao = p.coords;
+    coordEl.textContent = `${posicao.latitude.toFixed(6)}, ${posicao.longitude.toFixed(6)} (±${Math.round(posicao.accuracy)} m)`;
+    atualizarBotao();
+  },
+  e => coordEl.textContent = 'Erro no GPS: ' + e.message,
+  { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 }
+);
+
+btn.addEventListener('click', () => {
+  // Captura imagem e coordenada no mesmo instante
+  const c = posicao;
+  const w = video.videoWidth, h = video.videoHeight;
+  const canvas = document.createElement('canvas');
+  canvas.width = w; canvas.height = h;
+  canvas.getContext('2d').drawImage(video, 0, 0, w, h);
+
+  const nome = `${c.latitude.toFixed(6)}_${c.longitude.toFixed(6)}.jpg`;
+  canvas.toBlob(blob => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = nome;
+    document.body.appendChild(a); a.click(); a.remove();
+    preview.src = url; preview.hidden = false;
+    statusEl.textContent = 'Salvo: ' + nome;
+  }, 'image/jpeg', 0.92);
+});
+</script>
+</body>
+</html>
